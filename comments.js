@@ -5,6 +5,7 @@ import { getFirestore, collection, query, orderBy, onSnapshot, addDoc, deleteDoc
 
 // Import Firebase configuration
 import { firebaseConfig } from './firebase-config.js';
+import { escapeHtml, avatarHTML } from './safe-html.js';
 
 // Initialize Firebase (only if not already initialized)
 let db, auth, currentUser;
@@ -26,13 +27,6 @@ if (auth && isFirebaseConfigured) {
     onAuthStateChanged(auth, (user) => {
         currentUser = user;
     });
-}
-
-// Escape HTML to prevent XSS
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 // Format timestamp for comments
@@ -87,15 +81,15 @@ async function createCommentHTML(comment, commentId) {
     // Check if current user is the comment author
     const isAuthor = currentUser && userId === currentUser.uid;
     const deleteButtonHTML = isAuthor ? `
-        <button class="btn-delete-comment" data-comment-id="${commentId}" title="Delete comment">
+        <button class="btn-delete-comment" data-comment-id="${escapeHtml(commentId)}" title="Delete comment">
             ✕
         </button>
     ` : '';
 
     return `
-        <div class="comment" data-comment-id="${commentId}">
-            <div class="comment-header" data-user-uid="${userId}">
-                <img src="${currentUserPhotoURL}" alt="${escapeHtml(currentUserName)}" class="comment-avatar" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=667eea&color=fff&size=200'">
+        <div class="comment" data-comment-id="${escapeHtml(commentId)}">
+            <div class="comment-header" data-user-uid="${escapeHtml(userId)}">
+                ${avatarHTML(currentUserPhotoURL, currentUserName, 'comment-avatar')}
                 <div class="comment-meta">
                     <span class="comment-author">${escapeHtml(currentUserName)}</span>
                     <span class="comment-time">${formatCommentTime(createdAt)}</span>
