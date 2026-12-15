@@ -1,0 +1,6 @@
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Compiled Python files
+__pycache__/
+*.pyc
