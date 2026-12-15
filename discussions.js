@@ -1,10 +1,13 @@
 // Import Firebase modules
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
-import { getFirestore, collection, query, orderBy, onSnapshot, doc, getDoc, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { getFirestore, collection, query, orderBy, onSnapshot, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 // Import Firebase configuration
 import { firebaseConfig } from './firebase-config.js';
+import { escapeHtml, safePhotoURL, avatarHTML, enableAvatarFallback } from './safe-html.js';
+
+enableAvatarFallback();
 
 // Initialize Firebase (only if not already initialized)
 let db, auth, currentUser, userProfile;
@@ -54,7 +57,7 @@ function updateProfileUIElements(uid, profileData) {
         // Update avatar images
         const avatar = element.querySelector('.author-avatar, .comment-avatar');
         if (avatar) {
-            avatar.src = profileData.photoURL;
+            avatar.src = safePhotoURL(profileData.photoURL, profileData.displayName);
             avatar.alt = profileData.displayName;
         }
 
@@ -162,12 +165,17 @@ if (auth && isFirebaseConfigured) {
             if (userDoc.exists()) {
                 userProfile = userDoc.data();
                 console.log('User profile loaded successfully');
+
+                // Older profiles stored the email address, which every signed-in user could read. Remove it.
+                if (userProfile.email !== undefined) {
+                    updateDoc(doc(db, 'users', user.uid), { email: deleteField() })
+                        .catch(error => console.warn('Could not remove email from profile:', error));
+                }
             } else {
                 // Create default profile if it doesn't exist
                 console.warn('User profile not found in Firestore, creating default profile');
                 userProfile = {
                     displayName: user.email.split('@')[0],
-                    email: user.email,
                     photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(user.email.split('@')[0])}&background=667eea&color=fff&size=200`,
                     createdAt: new Date().toISOString()
                 };
@@ -214,7 +222,7 @@ function createUserMenu(profile) {
     const userMenu = document.createElement('div');
     userMenu.className = 'user-menu';
     userMenu.innerHTML = `
-        <img src="${profile.photoURL}" alt="${profile.displayName}" class="user-avatar" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(profile.displayName)}&background=667eea&color=fff&size=200'">
+        ${avatarHTML(profile.photoURL, profile.displayName, 'user-avatar')}
         <span class="user-name">${escapeHtml(profile.displayName)}</span>
         <div class="user-dropdown">
             <a href="profile.html">My Profile</a>
@@ -282,8 +290,8 @@ async function createDiscussionHTML(discussion, docId) {
     let authorHTML = '';
     if (currentAuthor && currentAuthor.displayName) {
         authorHTML = `
-            <div class="post-author" data-user-uid="${currentAuthor.uid}">
-                <img src="${currentAuthor.photoURL}" alt="${escapeHtml(currentAuthor.displayName)}" class="author-avatar" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(currentAuthor.displayName)}&background=667eea&color=fff&size=200'">
+            <div class="post-author" data-user-uid="${escapeHtml(currentAuthor.uid)}">
+                ${avatarHTML(currentAuthor.photoURL, currentAuthor.displayName, 'author-avatar')}
                 <span class="author-name">${escapeHtml(currentAuthor.displayName)}</span>
             </div>
         `;
@@ -293,7 +301,7 @@ async function createDiscussionHTML(discussion, docId) {
     let deleteButtonHTML = '';
     if (currentUser && currentAuthor && currentAuthor.uid === currentUser.uid) {
         deleteButtonHTML = `
-            <button class="btn-delete-post" data-doc-id="${docId}" onclick="deletePost('${docId}', '${escapeHtml(title)}')">
+            <button class="btn-delete-post" data-doc-id="${escapeHtml(docId)}" data-title="${escapeHtml(title)}">
                 Delete Post
             </button>
         `;
@@ -314,17 +322,10 @@ async function createDiscussionHTML(discussion, docId) {
             </div>
             <div class="comments-section">
                 <h3 class="comments-title">Discussion & Comments</h3>
-                <div class="firebase-comments" data-discussion-id="${docId}"></div>
+                <div class="firebase-comments" data-discussion-id="${escapeHtml(docId)}"></div>
             </div>
         </article>
     `;
-}
-
-// Escape HTML to prevent XSS
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 // Load discussions from Firebase
@@ -377,6 +378,10 @@ function loadDiscussions() {
 
         discussionsContainer.innerHTML = discussionsHTML;
 
+        discussionsContainer.querySelectorAll('.btn-delete-post').forEach(btn => {
+            btn.addEventListener('click', () => deletePost(btn.dataset.docId, btn.dataset.title));
+        });
+
         // Initialize Firebase comments for all discussions
         if (typeof initializeComments === 'function') {
             initializeComments();
@@ -400,7 +405,7 @@ function loadDiscussions() {
 }
 
 // Delete post function
-window.deletePost = async function(docId, title) {
+async function deletePost(docId, title) {
     if (!confirm(`Are you sure you want to delete "${title}"?\n\nThis action cannot be undone.`)) {
         return;
     }
@@ -412,7 +417,7 @@ window.deletePost = async function(docId, title) {
         console.error('Error deleting post:', error);
         alert('Error deleting post: ' + error.message);
     }
-};
+}
 
 // Cleanup profile listeners when navigating away
 window.addEventListener('beforeunload', cleanupProfileListeners);

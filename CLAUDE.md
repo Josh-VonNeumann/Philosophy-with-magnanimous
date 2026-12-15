@@ -57,11 +57,15 @@ onAuthStateChanged(auth, (user) => {
 ### Security Model
 
 **Firestore Rules** (from README):
-- `/discussions`: Authenticated users can read/write all discussions
-- `/users/{userId}`: Users can only write their own profile, but can read all profiles
+- `/discussions`: Authenticated users can read all; create and delete only their own (`author.uid`); no updates
+- `/users/{userId}`: Users can only write their own profile, but can read all profiles. Only `displayName`, `photoURL` and `createdAt` are allowed, so never store email or other private data here
 - `/comments`: Create requires all required fields; delete only by author
 
-**XSS Prevention**: All user content is escaped via `escapeHtml()` before rendering.
+**XSS Prevention** (safe-html.js):
+- Escape every Firestore value with `escapeHtml()`, including IDs and values inside attributes
+- Render avatars with `avatarHTML()`, which only accepts `https:` photo URLs
+- Never put user content in inline handlers such as `onclick="..."`; use `data-*` attributes with `addEventListener`
+- Tests: `node --test tests/safe-html.test.mjs`
 
 ## Common Tasks
 
@@ -86,7 +90,7 @@ When adding new user profile fields:
 1. Update the signup logic in **auth.js** (line 157-162)
 2. Update the profile loading in **discussions.js** (loadUserProfile)
 3. Update the profile page in **profile.js** (loadUserProfile)
-4. Update Firestore security rules in Firebase Console
+4. Add the field to the `hasOnly([...])` list in the Firestore rules (README and Firebase Console), or writes will be rejected
 
 ### Working with Comments
 
@@ -135,6 +139,7 @@ The app uses **ES6 modules** with CDN imports from `https://www.gstatic.com/fire
 ├── admin.js                # Create posts
 ├── profile.js              # Profile updates (name, photo, password)
 ├── comments.js             # Real-time comments system
+├── safe-html.js            # Escaping and avatar helpers
 ├── firebase-config.js      # Firebase project configuration
 └── styles.css              # All styles (no CSS preprocessor)
 ```

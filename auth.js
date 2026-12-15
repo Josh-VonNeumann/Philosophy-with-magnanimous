@@ -156,7 +156,6 @@ if (signupForm) {
         // Create user profile in Firestore
         await setDoc(doc(db, 'users', user.uid), {
             displayName: name,
-            email: email,
             photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=667eea&color=fff&size=200`,
             createdAt: new Date().toISOString()
         });

@@ -1,7 +1,7 @@
 // Import Firebase modules
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut, updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { getFirestore, doc, getDoc, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 // Import Firebase configuration
 import { firebaseConfig } from './firebase-config.js';
@@ -57,6 +57,12 @@ async function loadUserProfile(user) {
         if (userDoc.exists()) {
             const userData = userDoc.data();
 
+            // Older profiles stored the email address, which every signed-in user could read. Remove it.
+            if (userData.email !== undefined) {
+                updateDoc(doc(db, 'users', user.uid), { email: deleteField() })
+                    .catch(error => console.warn('Could not remove email from profile:', error));
+            }
+
             // Set profile picture
             document.getElementById('currentProfilePic').src = userData.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.displayName)}&background=667eea&color=fff&size=200`;
 
@@ -64,7 +70,7 @@ async function loadUserProfile(user) {
             document.getElementById('displayName').value = userData.displayName || '';
 
             // Set email
-            document.getElementById('userEmail').textContent = userData.email || user.email;
+            document.getElementById('userEmail').textContent = user.email;
 
             // Set member since date
             if (userData.createdAt) {

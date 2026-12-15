@@ -49,12 +49,24 @@ To create posts through the web interface, you need to set up Firebase (it's fre
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /discussions/{document=**} {
-      allow read, write: if request.auth != null;
+    match /discussions/{discussionId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.author.uid == request.auth.uid
+                    && request.resource.data.title is string
+                    && request.resource.data.paragraphs is list;
+      allow delete: if request.auth != null
+                    && request.auth.uid == resource.data.author.uid;
     }
     match /users/{userId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.keys().hasOnly(['displayName', 'photoURL', 'createdAt'])
+                    && request.resource.data.displayName is string
+                    && request.resource.data.photoURL is string
+                    && request.resource.data.photoURL.matches('https://.*');
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
     match /comments/{commentId} {
       allow read: if request.auth != null;
@@ -76,6 +88,8 @@ service cloud.firestore {
 ```
 
 6. Click **Publish**
+
+**Updating an existing site?** Deploy the new site files before publishing these rules. The rules reject profiles that contain an email address, which older versions of the site stored.
 
 **D. Get Your Configuration**
 
@@ -219,6 +233,7 @@ philosophical-discussions/
 ├── discussions.js      # Load and display posts
 ├── profile.js          # Profile management functionality
 ├── comments.js         # Comments system functionality
+├── safe-html.js        # Escaping and avatar helpers
 ├── firebase-config.js  # Firebase configuration
 └── README.md           # This file
 ```
@@ -251,7 +266,7 @@ This site uses Firebase Authentication, which provides secure, industry-standard
 - **Public signup**: Anyone can create an account by default. If you want to restrict who can join:
   - You can manually delete unwanted users from Firebase Console (see above)
   - Or implement email verification/approval (requires additional setup)
-- **Firestore rules**: The provided rules allow any authenticated user to read/write discussions. This is suitable for a trusted group of friends.
+- **Firestore rules**: The provided rules let any signed-in user read everything, including all profiles, so never store private data such as email addresses there. Users can only create and delete their own posts and comments, and only edit their own profile.
 - **Profile pictures**: Using URL-based profile pictures is convenient but means anyone could use any image URL.
 
 ## Support
